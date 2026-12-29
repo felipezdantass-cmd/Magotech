@@ -1,0 +1,11 @@
+{
+  "name": "MagoTech • Gestão de Assistência Técnica",
+  "short_name": "MagoTech",
+  "description": "Gestão de clientes, orçamentos e ordens de serviço da MagoTech.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#06b6d4",
+  "lang": "pt-BR"
+}
