@@ -1800,37 +1800,36 @@
             const cli=clientes.find(c=>c.id===o.clienteId);
             const photo=Array.isArray(o.fotos)?o.fotos[0]:null;
             const text=mensagemConclusaoOS(o,cli);
-            const phone=String(cli?.telefone||'').replace(/\\D/g,'');
+
+            // Com foto: abre diretamente o compartilhamento nativo do Android.
+            // O usuário escolhe WhatsApp (ou outro app) na tela do sistema.
+            // Não usar wa.me aqui: esse link transporta somente texto, nunca o arquivo.
             if(photo){
                 let file;
                 try{file=dataURLtoFile(photo,'MagoTech-reparo.jpg');}
                 catch(err){showToast('A foto salva nesta OS não pôde ser lida. Abra a OS e anexe a foto novamente.',true);return;}
-                // Primeiro tenta enviar imagem + mensagem juntos pelo Android Sharesheet.
-                try{
-                    if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})){
+                if(typeof navigator.share==='function'){
+                    try{
                         await navigator.share({title:'Reparo concluído — MagoTech',text,files:[file]});
                         return;
+                    }catch(err){
+                        if(err?.name==='AbortError')return;
+                        console.warn('Compartilhamento nativo da foto indisponível:',err);
                     }
-                }catch(err){if(err?.name==='AbortError')return;console.warn('Compartilhamento conjunto indisponível:',err);}
-                // Fallback: salva a imagem e abre o compartilhamento nativo do TEXTO.
-                // Isso preserva os emojis melhor do que montar um link wa.me com emojis na URL.
+                }
+                // Fallback sem redirecionar para wa.me: guarda a foto e copia a legenda.
                 try{baixarFotoConclusao(photo);}catch(err){showToast('Não foi possível preparar a foto para compartilhar.',true);return;}
-                try{
-                    if(typeof navigator.share==='function'){
-                        await navigator.share({title:'Mensagem de conclusão — MagoTech',text});
-                        showToast('Escolha WhatsApp e, na conversa, anexe MagoTech-reparo.jpg em Downloads.');
-                        return;
-                    }
-                }catch(err){if(err?.name==='AbortError')return;console.warn('Compartilhamento de texto indisponível:',err);}
                 try{await navigator.clipboard?.writeText(text);}catch(e){copyText(text,'Mensagem copiada!');}
-                if(phone)window.location.href=`https://wa.me/${phone}`;
-                showToast('Foto salva em Downloads e mensagem copiada. No WhatsApp, cole o texto e anexe MagoTech-reparo.jpg.');
+                showToast('Foto salva em Downloads e mensagem copiada. Abra o WhatsApp, anexe MagoTech-reparo.jpg e cole a mensagem.');
                 return;
             }
-            // Sem foto, compartilhar o texto pela folha nativa mantém os caracteres Unicode.
-            try{if(typeof navigator.share==='function'){await navigator.share({title:'Reparo concluído — MagoTech',text});return;}}catch(err){if(err?.name==='AbortError')return;}
+
+            // Sem foto, abre o compartilhamento nativo somente com a mensagem.
+            if(typeof navigator.share==='function'){
+                try{await navigator.share({title:'Reparo concluído — MagoTech',text});return;}
+                catch(err){if(err?.name==='AbortError')return;}
+            }
             try{await navigator.clipboard?.writeText(text);}catch(e){copyText(text,'Mensagem copiada!');}
-            if(phone)window.location.href=`https://wa.me/${phone}`;
             showToast('Mensagem copiada. Cole na conversa do WhatsApp.');
         }
         window.concluirOS=async id=>{
