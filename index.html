@@ -372,7 +372,7 @@
                             </button>
                             <button type="button" id="btnRegistrarOS" class="flex items-center justify-center gap-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-semibold py-3 px-4 rounded-xl shadow-lg shadow-cyan-900/30 transition">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                                Gerar OS
+                                Salvar OS + enviar orçamento
                             </button>
                         </div>
 
@@ -502,7 +502,7 @@
                         <div class="sm:col-span-2">
                             <label class="block text-xs font-medium text-slate-300 mb-1">Cliente</label>
                             <div class="flex gap-2">
-                                <select id="osClienteId" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/60"></select>
+                                <select id="osClienteId" required class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/60"></select>
                                 <button type="button" id="btnAtalhoNovoCliente" title="Cadastrar novo cliente" class="px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-400 text-xs font-semibold transition">+</button>
                             </div>
                         </div>
@@ -1459,24 +1459,34 @@
 
         calcularInsumosDetalhados();
 
+        function mensagemOrcamento(d, cliente) {
+            const E = { tool: String.fromCodePoint(0x1F527), phone: String.fromCodePoint(0x1F4F1), money: String.fromCodePoint(0x1F4B0), shield: String.fromCodePoint(0x1F6E1) };
+            const dias = getCalcGarantiaDias();
+            const garantia = dias > 0 ? `${dias} dias sobre o serviço realizado` : 'Sem garantia';
+            return `Olá, ${cliente?.nome || 'tudo bem'}! ${String.fromCodePoint(0x1F60A)}\n\nSegue o orçamento da MagoTech (@magoassistech):\n\n${E.phone} Aparelho: ${d.modelo}\n${E.tool} Serviço: ${d.servico}\n${E.money} Valor total: ${formatBRL(d.final)}\n${E.shield} Garantia: ${garantia}\n\nOrçamento válido por 7 dias, sujeito à disponibilidade de peças.`;
+        }
+
+        function abrirWhatsAppOrcamento(os) {
+            const cliente = clientes.find(c => c.id === os.clienteId);
+            if (!cliente) { showToast('Selecione um cliente antes de salvar a OS.', true); return; }
+            const phone = String(cliente.telefone || '').replace(/\D/g, '');
+            if (phone.length < 10) { showToast('O telefone do cliente está incompleto. Confira o cadastro.', true); return; }
+            const d = { modelo: os.equipamento, servico: os.servico, final: Number(os.valorCobrado) || 0 };
+            const txt = mensagemOrcamento(d, cliente);
+            const url = `https://wa.me/55${phone}?text=${encodeURIComponent(txt)}`;
+            // A URL é aberta diretamente após o toque em Salvar OS, com Unicode codificado em UTF-8.
+            const win = window.open(url, '_blank');
+            if (!win) window.location.href = url;
+        }
+
         document.getElementById('btnCopiarWhatsapp').addEventListener('click', () => {
             const d = calcular();
-            const gDias = getCalcGarantiaDias();
-            const gTexto = gDias > 0 ? `${gDias} dias sobre o serviço realizado` : 'Sem garantia';
-            const txt = [
-                `🔧 *Orçamento — MagoTech (@magoassistech)*`,
-                ``,
-                `📱 *Equipamento:* ${d.modelo}`,
-                `🛠️ *Serviço:* ${d.servico}`,
-                `💰 *Valor total:* *${formatBRL(d.final)}*`,
-                `🛡️ *Garantia:* ${gTexto}`,
-                ``,
-                `_Orçamento válido por 7 dias. Sujeito à disponibilidade de peças._`
-            ].join('\n');
-            copyText(txt, 'Orçamento copiado para o WhatsApp!');
+            const txt = mensagemOrcamento(d, null);
+            copyText(txt, 'Orçamento copiado! Selecione o cliente no WhatsApp para enviar.');
         });
 
         document.getElementById('btnRegistrarOS').addEventListener('click', () => {
+            pendingQuoteWhatsApp = true;
             const d = calcular();
             const gDias = getCalcGarantiaDias();
             const hoje = todayISO();
@@ -1495,7 +1505,7 @@
                 garantiaTermos: 'Cobre defeito da peça e mão de obra. Não cobre mau uso, queda ou contato com líquido.',
                 status: 'Orçamento'
             });
-            showToast('Valores e garantia transferidos! Selecione o cliente e salve a OS.');
+            showToast('Selecione o cliente e salve. A OS será registrada e o orçamento abrirá no WhatsApp.');
         });
 
         // CLIENTES
@@ -1589,6 +1599,8 @@
         const osFormCard = document.getElementById('osFormCard');
         const osForm = document.getElementById('osForm');
         let currentOSFotos = [];
+        // Quando a OS nasce da calculadora, após salvar abre o WhatsApp com o orçamento.
+        let pendingQuoteWhatsApp = false;
 
         function renderOSFotosPreview() {
             const box = document.getElementById('osFotosPreview');
@@ -1710,8 +1722,8 @@
             osFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
-        document.getElementById('btnNovaOS').addEventListener('click', () => openOSForm());
-        document.getElementById('btnCancelarOS').addEventListener('click', () => osFormCard.classList.add('hidden'));
+        document.getElementById('btnNovaOS').addEventListener('click', () => { pendingQuoteWhatsApp = false; openOSForm(); });
+        document.getElementById('btnCancelarOS').addEventListener('click', () => { pendingQuoteWhatsApp = false; osFormCard.classList.add('hidden'); });
         document.getElementById('btnAtalhoNovoCliente').addEventListener('click', () => { switchTab('clientes'); openClienteForm(); });
 
         osForm.addEventListener('submit', e => {
@@ -1755,39 +1767,70 @@
             saveData();
             osFormCard.classList.add('hidden');
             renderOS();
+            if (pendingQuoteWhatsApp) {
+                pendingQuoteWhatsApp = false;
+                // A OS já está salva; em seguida abre a conversa do cliente com o orçamento preenchido.
+                abrirWhatsAppOrcamento(obj);
+            }
         });
 
-        // Mensagem usa escapes Unicode para evitar corrupção de caracteres em navegadores locais.
+        // Mensagem montada com Unicode explícito e enviada pelo compartilhamento nativo
+        // para evitar a conversão incorreta de emojis em links wa.me.
         function mensagemConclusaoOS(o,cli){
-            const emoji = {smile:String.fromCodePoint(0x1F60A), tool:String.fromCodePoint(0x1F527), camera:String.fromCodePoint(0x1F4F8), wizard:String.fromCodePoint(0x1F9D9,0x200D,0x2642,0xFE0F), sparkle:String.fromCodePoint(0x2728)};
-            const photo=(o.fotos||[]).length>0;
-            return `Olá, ${cli?.nome||'tudo bem'}! ${emoji.smile}\n\nTemos uma ótima notícia: o reparo do seu ${o.equipamento||'aparelho'} foi concluído com sucesso! ${emoji.tool}\n\nRealizamos: ${o.servico||'o serviço combinado'}.${photo?`\n\nEstamos enviando uma foto do resultado para você conferir. ${emoji.camera}`:''}\n\nAgradecemos pela confiança e preferência! Conte sempre com a MagoTech. ${emoji.wizard}${emoji.sparkle}`;
+            const E={smile:String.fromCodePoint(0x1F60A),tool:String.fromCodePoint(0x1F527),camera:String.fromCodePoint(0x1F4F8),wizard:String.fromCodePoint(0x1F9D9),sparkle:String.fromCodePoint(0x2728)};
+            const hasPhoto=Array.isArray(o.fotos)&&o.fotos.length>0;
+            return `Olá, ${cli?.nome||'tudo bem'}! ${E.smile}\n\nTemos uma ótima notícia: o reparo do seu ${o.equipamento||'aparelho'} foi concluído com sucesso! ${E.tool}\n\nRealizamos: ${o.servico||'o serviço combinado'}.${hasPhoto?`\n\nEstamos enviando uma foto do resultado para você conferir. ${E.camera}`:''}\n\nAgradecemos pela confiança e preferência! Conte sempre com a MagoTech. ${E.wizard}${E.sparkle}`;
         }
-        function dataURLtoFile(dataURL,name){const [head,data]=dataURL.split(',');if(!head||!data)throw new Error('Foto inválida');const mime=(head.match(/:(.*?);/)||[])[1]||'image/jpeg';const raw=atob(data),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return new File([bytes],name,{type:mime});}
-        function baixarFotoConclusao(dataURL){try{const file=dataURLtoFile(dataURL,'MagoTech-reparo.jpg');const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download='MagoTech-reparo.jpg';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){console.warn('Não foi possível preparar o download da foto',e);}}
+        function dataURLtoFile(dataURL,name){
+            if(typeof dataURL!=='string'||!dataURL.startsWith('data:'))throw new Error('Foto inválida ou ausente.');
+            const parts=dataURL.split(',');if(parts.length<2)throw new Error('Formato da foto inválido.');
+            const mime=(parts[0].match(/^data:([^;]+)/)||[])[1]||'image/jpeg';
+            const raw=atob(parts[1]);const bytes=new Uint8Array(raw.length);
+            for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+            return new File([bytes],name,{type:mime,lastModified:Date.now()});
+        }
+        function baixarFotoConclusao(dataURL){
+            const file=dataURLtoFile(dataURL,'MagoTech-reparo.jpg');
+            const url=URL.createObjectURL(file);const a=document.createElement('a');
+            a.href=url;a.download='MagoTech-reparo.jpg';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),60000);
+        }
         async function compartilharConclusaoOS(o){
-            const cli=clientes.find(c=>c.id===o.clienteId),photo=(o.fotos||[])[0],text=mensagemConclusaoOS(o,cli),phone=String(cli?.telefone||'').replace(/\D/g,'');
+            const cli=clientes.find(c=>c.id===o.clienteId);
+            const photo=Array.isArray(o.fotos)?o.fotos[0]:null;
+            const text=mensagemConclusaoOS(o,cli);
+            const phone=String(cli?.telefone||'').replace(/\\D/g,'');
             if(photo){
+                let file;
+                try{file=dataURLtoFile(photo,'MagoTech-reparo.jpg');}
+                catch(err){showToast('A foto salva nesta OS não pôde ser lida. Abra a OS e anexe a foto novamente.',true);return;}
+                // Primeiro tenta enviar imagem + mensagem juntos pelo Android Sharesheet.
+                try{
+                    if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})){
+                        await navigator.share({title:'Reparo concluído — MagoTech',text,files:[file]});
+                        return;
+                    }
+                }catch(err){if(err?.name==='AbortError')return;console.warn('Compartilhamento conjunto indisponível:',err);}
+                // Fallback: salva a imagem e abre o compartilhamento nativo do TEXTO.
+                // Isso preserva os emojis melhor do que montar um link wa.me com emojis na URL.
+                try{baixarFotoConclusao(photo);}catch(err){showToast('Não foi possível preparar a foto para compartilhar.',true);return;}
                 try{
                     if(typeof navigator.share==='function'){
-                        const file=dataURLtoFile(photo,'MagoTech-reparo.jpg');
-                        // Tenta o compartilhamento nativo diretamente; alguns navegadores locais não implementam canShare corretamente.
-                        if(typeof navigator.canShare!=='function'||navigator.canShare({files:[file]})){
-                            await navigator.share({title:'Reparo concluído — MagoTech',text,files:[file]});
-                            return;
-                        }
+                        await navigator.share({title:'Mensagem de conclusão — MagoTech',text});
+                        showToast('Escolha WhatsApp e, na conversa, anexe MagoTech-reparo.jpg em Downloads.');
+                        return;
                     }
-                }catch(err){if(err?.name==='AbortError')return;console.warn('Compartilhamento de foto não suportado:',err);}
-                // Fallback honesto: salva a foto e abre a conversa com o texto; não afirma que a foto foi anexada.
-                baixarFotoConclusao(photo);
-                if(phone)window.location.href=`https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-                else copyText(text,'Mensagem copiada!');
-                showToast('A foto foi baixada. No WhatsApp, toque no clipe e anexe MagoTech-reparo.jpg.');
+                }catch(err){if(err?.name==='AbortError')return;console.warn('Compartilhamento de texto indisponível:',err);}
+                try{await navigator.clipboard?.writeText(text);}catch(e){copyText(text,'Mensagem copiada!');}
+                if(phone)window.location.href=`https://wa.me/${phone}`;
+                showToast('Foto salva em Downloads e mensagem copiada. No WhatsApp, cole o texto e anexe MagoTech-reparo.jpg.');
                 return;
             }
-            if(phone)window.location.href=`https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-            else copyText(text,'Mensagem copiada!');
-            showToast('Esta OS ainda não tem foto. Anexe uma foto antes de enviar a conclusão.');
+            // Sem foto, compartilhar o texto pela folha nativa mantém os caracteres Unicode.
+            try{if(typeof navigator.share==='function'){await navigator.share({title:'Reparo concluído — MagoTech',text});return;}}catch(err){if(err?.name==='AbortError')return;}
+            try{await navigator.clipboard?.writeText(text);}catch(e){copyText(text,'Mensagem copiada!');}
+            if(phone)window.location.href=`https://wa.me/${phone}`;
+            showToast('Mensagem copiada. Cole na conversa do WhatsApp.');
         }
         window.concluirOS=async id=>{
             const o=ordens.find(x=>x.id===id);if(!o||!confirm('Marcar esta OS como concluída? Vamos solicitar uma foto do reparo para preparar o envio ao cliente.'))return;
