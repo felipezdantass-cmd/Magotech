@@ -673,8 +673,8 @@
                             </div>
                             <label class="inline-flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer transition">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                                Tirar / Anexar Foto
-                                <input type="file" id="osFotosInput" accept="image/*" capture="environment" multiple class="hidden">
+                                Escolher da galeria / Tirar foto
+                                <input type="file" id="osFotosInput" accept="image/*" multiple class="hidden">
                             </label>
                         </div>
                         <p class="text-[11px] text-slate-400">Redução automática para não lotar a memória (máx. 3 fotos por OS).</p>
@@ -1836,7 +1836,7 @@
             const o=ordens.find(x=>x.id===id);if(!o||!confirm('Marcar esta OS como concluída? Vamos solicitar uma foto do reparo para preparar o envio ao cliente.'))return;
             if(!Array.isArray(o.fotos))o.fotos=[];
             if(!o.fotos.length){
-                const picker=document.createElement('input');picker.type='file';picker.accept='image/*';picker.setAttribute('capture','environment');
+                const picker=document.createElement('input');picker.type='file';picker.accept='image/*'; // Sem capture: permite escolher Galeria ou Câmera no Android.
                 const file=await new Promise(resolve=>{picker.onchange=()=>resolve(picker.files?.[0]||null);picker.click();});
                 if(!file){showToast('Nenhuma foto selecionada. A OS não foi concluída.',true);return;}
                 const compressed=await compressImageToDataURL(file,1200,0.82);
